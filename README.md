@@ -12,6 +12,14 @@ Bot de Discord para criar formulários configuráveis por servidor: perguntas, c
 
 Tudo é isolado por servidor (`data/<guildId>.json`) — cada Discord onde o bot estiver pode ter suas próprias perguntas e canais configurados de forma independente.
 
+## Idiomas
+
+O bot suporta 5 idiomas prontos: 🇧🇷 Português (padrão, sempre ativo), 🇺🇸 English, 🇪🇸 Español, 🇫🇷 Français e 🇩🇪 Deutsch.
+
+- Se só o português estiver ativo, o usuário vai direto pro formulário.
+- Se você ativar mais de um idioma, aparece um menu pro usuário escolher antes de começar — todas as mensagens do bot (boas-vindas, perguntas, confirmação) saem no idioma escolhido.
+- Cada pergunta é cadastrada primeiro em português com `pergunta-add`, e depois traduzida pra cada idioma ativo com `pergunta-traduzir`. Se uma pergunta não tiver tradução pro idioma escolhido, ela aparece em português como fallback — então o formulário nunca quebra, só fica parcialmente traduzido até você completar.
+
 ## Comandos
 
 Todos exigem permissão **Gerenciar Servidor**, exceto o clique no botão do painel (esse é livre pra qualquer membro que puder ver o canal).
@@ -20,9 +28,13 @@ Todos exigem permissão **Gerenciar Servidor**, exceto o clique no botão do pai
 |---|---|
 | `/formulario resultados canal:#canal` | Define o canal onde as respostas finais são postadas |
 | `/formulario categoria categoria:Nome` | (Opcional) Define em qual categoria os canais privados de preenchimento são criados |
-| `/formulario pergunta-add texto:"..."` | Adiciona uma pergunta |
+| `/formulario idioma-ativar codigo:` | Ativa um idioma (en, es, fr, de) pra aparecer na escolha dos usuários |
+| `/formulario idioma-desativar codigo:` | Desativa um idioma (o português não pode ser desativado) |
+| `/formulario idioma-listar` | Lista os idiomas ativos |
+| `/formulario pergunta-add texto:"..."` | Adiciona uma pergunta nova (em português) |
+| `/formulario pergunta-traduzir indice:N idioma: texto:"..."` | Adiciona/atualiza a tradução de uma pergunta existente |
 | `/formulario pergunta-remover indice:N` | Remove a pergunta N (veja os índices com `pergunta-listar`) |
-| `/formulario pergunta-listar` | Lista as perguntas configuradas |
+| `/formulario pergunta-listar` | Lista as perguntas e mostra quais idiomas já têm tradução |
 | `/formulario ativar` | Ativa o formulário (precisa ter ao menos 1 pergunta e canal de resultados definido) |
 | `/formulario desativar` | Desativa o formulário |
 | `/formulario painel canal:#canal` | Envia o painel com o botão de "Preencher formulário" |
@@ -65,7 +77,8 @@ npm start        # liga o bot
 index.js               -> ponto de entrada, liga tudo
 deploy-commands.js      -> registra os comandos slash na API do Discord
 src/config.js            -> le/salva a config de cada servidor em data/<guildId>.json
-src/formHandler.js       -> logica do canal privado, perguntas e anti-spam
+src/languages.js         -> textos da interface e idiomas suportados
+src/formHandler.js       -> logica do canal privado, escolha de idioma, perguntas e anti-spam
 src/commands/formulario.js -> definicao e execucao do comando /formulario
 data/                     -> um arquivo .json por servidor (gerado automaticamente, ignorado no git)
 ```

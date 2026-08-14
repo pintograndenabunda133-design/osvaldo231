@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { IDIOMA_PADRAO } = require('./languages');
 
 const DATA_DIR = path.join(__dirname, '..', 'data');
 
@@ -9,11 +10,12 @@ function filePath(guildId) {
 
 function defaultConfig() {
   return {
-    perguntas: [],       // array de strings
-    canalResultados: null, // id do canal onde o resultado final e postado
-    categoria: null,      // id da categoria onde os canais privados sao criados (opcional)
+    // cada pergunta: { translations: { pt: '...', en: '...', ... } }
+    perguntas: [],
+    idiomasAtivos: [IDIOMA_PADRAO], // o idioma padrao esta sempre ativo
+    canalResultados: null,
+    categoria: null,
     ativo: false,
-    respostasAtivas: {}   // userId -> { canalId, indice, respostas: [] }  (estado em memoria/persistido)
   };
 }
 
@@ -26,7 +28,9 @@ function getConfig(guildId) {
   }
   const raw = fs.readFileSync(fp, 'utf8');
   try {
-    return { ...defaultConfig(), ...JSON.parse(raw) };
+    const cfg = { ...defaultConfig(), ...JSON.parse(raw) };
+    if (!cfg.idiomasAtivos.includes(IDIOMA_PADRAO)) cfg.idiomasAtivos.unshift(IDIOMA_PADRAO);
+    return cfg;
   } catch (e) {
     const cfg = defaultConfig();
     fs.writeFileSync(fp, JSON.stringify(cfg, null, 2));

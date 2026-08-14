@@ -1,7 +1,7 @@
 require('dotenv').config();
 const { Client, GatewayIntentBits, Partials, Collection } = require('discord.js');
 const formularioCommand = require('./src/commands/formulario');
-const { handleIniciarButton, handleMessage } = require('./src/formHandler');
+const { handleIniciarButton, handleIdiomaSelect, handleMessage } = require('./src/formHandler');
 
 const client = new Client({
   intents: [
@@ -30,6 +30,11 @@ client.on('interactionCreate', async (interaction) => {
 
     if (interaction.isButton() && interaction.customId === 'formulario_iniciar') {
       await handleIniciarButton(interaction);
+      return;
+    }
+
+    if (interaction.isStringSelectMenu() && interaction.customId === 'formulario_idioma_select') {
+      await handleIdiomaSelect(interaction);
       return;
     }
   } catch (err) {

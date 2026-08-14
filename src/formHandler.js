@@ -2,12 +2,13 @@ const {
   ChannelType,
   PermissionFlagsBits,
   EmbedBuilder,
+  ActionRowBuilder,
+  StringSelectMenuBuilder,
 } = require('discord.js');
 const { getConfig } = require('./config');
+const { LANGUAGES, IDIOMA_PADRAO, getUI, getPerguntaTexto } = require('./languages');
 
-// sessoes em memoria: chave = channelId, valor = { userId, guildId, indice, respostas, respondida }
 const sessions = new Map();
-// controle de canal aberto por usuario: chave = `${guildId}:${userId}` -> channelId
 const canalAbertoPorUsuario = new Map();
 
 async function handleIniciarButton(interaction) {
@@ -15,7 +16,7 @@ async function handleIniciarButton(interaction) {
   const cfg = getConfig(guild.id);
 
   if (!cfg.ativo) {
-    return interaction.reply({ content: 'O formulario nao esta ativo neste servidor no momento.', ephemeral: true });
+    return interaction.reply({ content: 'O formulario nao esta ativo neste servidor no momento. / The form is not active right now.', ephemeral: true });
   }
   if (cfg.perguntas.length === 0) {
     return interaction.reply({ content: 'Nao ha perguntas configuradas ainda.', ephemeral: true });
@@ -26,12 +27,46 @@ async function handleIniciarButton(interaction) {
   if (canalExistenteId) {
     const canalExistente = guild.channels.cache.get(canalExistenteId);
     if (canalExistente) {
-      return interaction.reply({ content: `Voce ja tem um formulario em andamento: ${canalExistente}`, ephemeral: true });
+      return interaction.reply({ content: getUI(IDIOMA_PADRAO).jaEmAndamento(canalExistente), ephemeral: true });
     }
     canalAbertoPorUsuario.delete(chaveUsuario);
   }
 
-  await interaction.deferReply({ ephemeral: true });
+  if (cfg.idiomasAtivos.length <= 1) {
+    await interaction.deferReply({ ephemeral: true });
+    return criarFormulario(interaction, cfg, cfg.idiomasAtivos[0] || IDIOMA_PADRAO);
+  }
+
+  const row = new ActionRowBuilder().addComponents(
+    new StringSelectMenuBuilder()
+      .setCustomId('formulario_idioma_select')
+      .setPlaceholder('🌐 Language / Idioma')
+      .addOptions(cfg.idiomasAtivos.map(codigo => ({
+        label: LANGUAGES[codigo].nome,
+        value: codigo,
+        emoji: LANGUAGES[codigo].bandeira,
+      })))
+  );
+
+  await interaction.reply({
+    content: getUI(IDIOMA_PADRAO).escolherIdioma,
+    components: [row],
+    ephemeral: true,
+  });
+}
+
+async function handleIdiomaSelect(interaction) {
+  const { guild } = interaction;
+  const idioma = interaction.values[0];
+  const cfg = getConfig(guild.id);
+  await interaction.deferUpdate();
+  return criarFormulario(interaction, cfg, idioma, true);
+}
+
+async function criarFormulario(interaction, cfg, idioma, editarResposta = false) {
+  const { guild, user } = interaction;
+  const chaveUsuario = `${guild.id}:${user.id}`;
+  const ui = getUI(idioma);
 
   const overwrites = [
     { id: guild.roles.everyone.id, deny: [PermissionFlagsBits.ViewChannel] },
@@ -68,25 +103,30 @@ async function handleIniciarButton(interaction) {
   sessions.set(canal.id, {
     userId: user.id,
     guildId: guild.id,
+    idioma,
     indice: 0,
     respostas: [],
     respondida: false,
   });
 
-  await canal.send({
-    content: `${user} bem-vindo! Vou te fazer ${cfg.perguntas.length} pergunta(s). Responda uma de cada vez.\n(Obs: se voce mandar varias mensagens seguidas, so a primeira de cada pergunta conta.)`,
-  });
+  await canal.send({ content: `${user} ${ui.boasVindas(cfg.perguntas.length)}` });
   await enviarProximaPergunta(canal, cfg);
 
-  return interaction.editReply({ content: `Formulario criado: ${canal}` });
+  const payload = { content: ui.formularioCriado(canal) };
+  if (editarResposta) {
+    return interaction.editReply({ ...payload, components: [] });
+  }
+  return interaction.editReply(payload);
 }
 
 async function enviarProximaPergunta(canal, cfg) {
   const session = sessions.get(canal.id);
   if (!session) return;
   const pergunta = cfg.perguntas[session.indice];
+  const ui = getUI(session.idioma);
+  const texto = getPerguntaTexto(pergunta, session.idioma);
   session.respondida = false;
-  await canal.send(`**Pergunta ${session.indice + 1}/${cfg.perguntas.length}:** ${pergunta}`);
+  await canal.send(`**${ui.pergunta(session.indice + 1, cfg.perguntas.length)}** ${texto}`);
 }
 
 async function handleMessage(message) {
@@ -95,18 +135,17 @@ async function handleMessage(message) {
   if (!session) return;
   if (message.author.id !== session.userId) return;
 
-  // Anti-spam: se a pergunta atual ja foi respondida, ignora (e apaga) qualquer mensagem extra
   if (session.respondida) {
     message.delete().catch(() => {});
     return;
   }
 
-  // Marca como respondida ANTES de qualquer await para evitar corrida entre mensagens quase simultaneas
   session.respondida = true;
 
   const cfg = getConfig(session.guildId);
+  const pergunta = cfg.perguntas[session.indice];
   session.respostas.push({
-    pergunta: cfg.perguntas[session.indice],
+    pergunta: getPerguntaTexto(pergunta, session.idioma),
     resposta: message.content.slice(0, 1000),
   });
 
@@ -123,12 +162,13 @@ async function handleMessage(message) {
 async function finalizarFormulario(canal, cfg, session) {
   const guild = canal.guild;
   const usuario = await guild.members.fetch(session.userId).catch(() => null);
+  const ui = getUI(session.idioma);
 
   const embed = new EmbedBuilder()
     .setTitle('Novo formulario recebido')
     .setColor(0x57F287)
     .setTimestamp()
-    .setFooter({ text: `ID do usuario: ${session.userId}` });
+    .setFooter({ text: `ID do usuario: ${session.userId} | Idioma: ${LANGUAGES[session.idioma].bandeira} ${LANGUAGES[session.idioma].nome}` });
 
   if (usuario) {
     embed.setAuthor({ name: usuario.user.tag, iconURL: usuario.user.displayAvatarURL() });
@@ -145,7 +185,7 @@ async function finalizarFormulario(canal, cfg, session) {
     }
   }
 
-  await canal.send('Formulario enviado! Obrigado. Este canal sera removido em alguns segundos.');
+  await canal.send(ui.formularioEnviado);
 
   const chaveUsuario = `${session.guildId}:${session.userId}`;
   canalAbertoPorUsuario.delete(chaveUsuario);
@@ -156,4 +196,4 @@ async function finalizarFormulario(canal, cfg, session) {
   }, 10_000);
 }
 
-module.exports = { handleIniciarButton, handleMessage };
+module.exports = { handleIniciarButton, handleIdiomaSelect, handleMessage };
